@@ -1,122 +1,176 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useMemo, useState } from 'react';
+import { getCrops, getReadings } from './services/api';
+import {
+  analyseCrop,
+  calculateFarmStatus,
+  getAvailableCropNames,
+  getLatestReading
+} from './utils/analysis';
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [crops, setCrops] = useState([]);
+  const [readings, setReadings] = useState([]);
+
+  const [cropsLoading, setCropsLoading] = useState(true);
+  const [sensorLoading, setSensorLoading] = useState(true);
+
+  const [cropError, setCropError] = useState('');
+  const [sensorError, setSensorError] = useState('');
+
+  const [sensorHasSucceeded, setSensorHasSucceeded] =
+    useState(false);
+
+  const [lastRefresh, setLastRefresh] = useState(null);
+
+  useEffect(() => {
+    async function loadInitialData() {
+      const cropsPromise = getCrops()
+        .then((data) => {
+          setCrops(data);
+          setCropError('');
+        })
+        .catch((error) => {
+          setCropError(error.message);
+        })
+        .finally(() => {
+          setCropsLoading(false);
+        });
+
+      const readingsPromise = getReadings()
+        .then((data) => {
+          setReadings(data);
+          setSensorHasSucceeded(true);
+          setSensorError('');
+          setLastRefresh(new Date());
+        })
+        .catch((error) => {
+          setSensorError(error.message);
+        })
+        .finally(() => {
+          setSensorLoading(false);
+        });
+
+      await Promise.allSettled([
+        cropsPromise,
+        readingsPromise
+      ]);
+    }
+
+    loadInitialData();
+  }, []);
+
+  const results = useMemo(() => {
+    if (!sensorHasSucceeded) {
+      return [];
+    }
+
+    return crops.map((crop) => {
+      const latestReading = getLatestReading(
+        crop.crop_name,
+        readings
+      );
+
+      return {
+        crop,
+        reading: latestReading,
+        analysis: analyseCrop(crop, latestReading)
+      };
+    });
+  }, [crops, readings, sensorHasSucceeded]);
+
+  const availableCropNames = useMemo(
+    () =>
+      sensorHasSucceeded
+        ? getAvailableCropNames(readings, crops)
+        : [],
+    [readings, crops, sensorHasSucceeded]
+  );
+
+  const overallStatus = useMemo(() => {
+    if (crops.length === 0) {
+      return 'No Crops';
+    }
+
+    if (!sensorHasSucceeded) {
+      return 'Sensor Feed Unavailable';
+    }
+
+    return calculateFarmStatus(
+      results.map((result) => result.analysis)
+    );
+  }, [crops, results, sensorHasSucceeded]);
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
+    <main>
+      <h1>SmartFarm Crop IoT Dashboard</h1>
+
+      {(cropsLoading || sensorLoading) && (
+        <p>Loading SmartFarm data...</p>
+      )}
+
+      {cropError && (
+        <p>
+          Application error: {cropError}
+        </p>
+      )}
+
+      {!cropError && (
+        <>
           <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
+            Overall Farm Status: <strong>{overallStatus}</strong>
           </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
 
-      <div className="ticks"></div>
+          <p>
+            Crop Card count: {crops.length}
+          </p>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+          <p>
+            Last sensor refresh:{' '}
+            {lastRefresh
+              ? lastRefresh.toLocaleString()
+              : 'Never'}
+          </p>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+          {sensorError && (
+            <p>
+              Sensor error: {sensorError}
+            </p>
+          )}
+
+          <p>
+            Available crops:{' '}
+            {availableCropNames.length > 0
+              ? availableCropNames.join(', ')
+              : 'None'}
+          </p>
+
+          <h2>Temporary Step 7 verification</h2>
+
+          {results.map(({ crop, reading, analysis }) => (
+            <section key={crop.id}>
+              <h3>{crop.crop_name}</h3>
+
+              <p>
+                Latest:{' '}
+                {reading ? reading.timestamp : 'N/A'}
+              </p>
+
+              <p>
+                Condition: {analysis.condition}
+              </p>
+
+              <p>
+                Alerts:{' '}
+                {analysis.alerts.length > 0
+                  ? analysis.alerts.join(', ')
+                  : 'None'}
+              </p>
+            </section>
+          ))}
+        </>
+      )}
+    </main>
+  );
 }
 
-export default App
+export default App;
