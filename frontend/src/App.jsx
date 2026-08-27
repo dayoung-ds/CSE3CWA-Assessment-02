@@ -12,6 +12,7 @@ import {
   getAvailableCropNames,
   getLatestReading
 } from './utils/analysis';
+import './App.css';
 
 const EMPTY_FORM = {
   crop_name: '',
@@ -95,20 +96,21 @@ function App() {
   }, []);
 
   const results = useMemo(() => {
-    if (!sensorHasSucceeded) {
-      return [];
-    }
-
     return crops.map((crop) => {
-      const latestReading = getLatestReading(
-        crop.crop_name,
-        readings
-      );
+      const latestReading = sensorHasSucceeded
+        ? getLatestReading(
+            crop.crop_name,
+            readings
+          )
+        : null;
 
       return {
         crop,
         reading: latestReading,
-        analysis: analyseCrop(crop, latestReading)
+        analysis: analyseCrop(
+          crop,
+          latestReading
+        )
       };
     });
   }, [crops, readings, sensorHasSucceeded]);
@@ -380,21 +382,26 @@ function App() {
 
       {!cropError && (
         <>
-          <p>
-            Overall Farm Status:{' '}
-            <strong>{overallStatus}</strong>
-          </p>
+          <section className="summary">
+            <div className="summary-item">
+              <span>Overall Farm Status</span>
+              <strong>{overallStatus}</strong>
+            </div>
 
-          <p>
-            Crop Card count: {crops.length}
-          </p>
+            <div className="summary-item">
+              <span>Crop Cards</span>
+              <strong>{crops.length}</strong>
+            </div>
 
-          <p>
-            Last sensor refresh:{' '}
-            {lastRefresh
-              ? lastRefresh.toLocaleString()
-              : 'Never'}
-          </p>
+            <div className="summary-item">
+              <span>Last Sensor Refresh</span>
+              <strong>
+                {lastRefresh
+                  ? lastRefresh.toLocaleString()
+                  : 'Never'}
+              </strong>
+            </div>
+          </section>
 
           {sensorError && (
             <p>
@@ -572,195 +579,311 @@ function App() {
             <p>No Crop Cards have been added.</p>
           )}
 
-          {crops.map((crop) => (
-            <section key={crop.id}>
-              {editingCropId === crop.id ? (
-                <>
-                  <h3>Edit {crop.crop_name}</h3>
+          {results.map(
+            ({ crop, reading, analysis }) => (
+              <section
+                key={crop.id}
+                className="crop-card"
+              >
+                {editingCropId === crop.id ? (
+                  <>
+                    <h3>Edit {crop.crop_name}</h3>
 
-                  <form
-                    onSubmit={(event) =>
-                      handleEditSubmit(
-                        event,
-                        crop.id
-                      )
-                    }
-                  >
-                    <div>
-                      <label
-                        htmlFor={`edit-crop-name-${crop.id}`}
-                      >
-                        Crop name
-                      </label>
-
-                      <input
-                        id={`edit-crop-name-${crop.id}`}
-                        name="crop_name"
-                        type="text"
-                        value={editForm.crop_name}
-                        readOnly
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`edit-location-${crop.id}`}
-                      >
-                        Location
-                      </label>
-
-                      <input
-                        id={`edit-location-${crop.id}`}
-                        name="location"
-                        type="text"
-                        value={editForm.location}
-                        onChange={handleEditChange}
-                        maxLength={100}
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`edit-target-min-${crop.id}`}
-                      >
-                        Target minimum
-                      </label>
-
-                      <input
-                        id={`edit-target-min-${crop.id}`}
-                        name="target_min"
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="any"
-                        value={editForm.target_min}
-                        onChange={handleEditChange}
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`edit-target-max-${crop.id}`}
-                      >
-                        Target maximum
-                      </label>
-
-                      <input
-                        id={`edit-target-max-${crop.id}`}
-                        name="target_max"
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="any"
-                        value={editForm.target_max}
-                        onChange={handleEditChange}
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`edit-normal-water-${crop.id}`}
-                      >
-                        Normal water
-                      </label>
-
-                      <input
-                        id={`edit-normal-water-${crop.id}`}
-                        name="normal_water"
-                        type="number"
-                        min="0"
-                        max="10000"
-                        step="any"
-                        value={editForm.normal_water}
-                        onChange={handleEditChange}
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor={`edit-notes-${crop.id}`}
-                      >
-                        Notes
-                      </label>
-
-                      <textarea
-                        id={`edit-notes-${crop.id}`}
-                        name="notes"
-                        value={editForm.notes}
-                        onChange={handleEditChange}
-                        maxLength={500}
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={saving}
+                    <form
+                      onSubmit={(event) =>
+                        handleEditSubmit(
+                          event,
+                          crop.id
+                        )
+                      }
                     >
-                      {saving
-                        ? 'Saving...'
-                        : 'Save Changes'}
-                    </button>
+                      <div>
+                        <label
+                          htmlFor={`edit-crop-name-${crop.id}`}
+                        >
+                          Crop name
+                        </label>
 
-                    <button
-                      type="button"
-                      onClick={cancelEditing}
-                    >
-                      Cancel
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <>
-                  <h3>{crop.crop_name}</h3>
+                        <input
+                          id={`edit-crop-name-${crop.id}`}
+                          name="crop_name"
+                          type="text"
+                          value={editForm.crop_name}
+                          readOnly
+                        />
+                      </div>
 
-                  <p>Location: {crop.location}</p>
+                      <div>
+                        <label
+                          htmlFor={`edit-location-${crop.id}`}
+                        >
+                          Location
+                        </label>
 
-                  <p>
-                    Target range:{' '}
-                    {crop.target_min}–
-                    {crop.target_max}
-                  </p>
+                        <input
+                          id={`edit-location-${crop.id}`}
+                          name="location"
+                          type="text"
+                          value={editForm.location}
+                          onChange={handleEditChange}
+                          maxLength={100}
+                          required
+                        />
+                      </div>
 
-                  <p>
-                    Normal water:{' '}
-                    {crop.normal_water} L
-                  </p>
+                      <div>
+                        <label
+                          htmlFor={`edit-target-min-${crop.id}`}
+                        >
+                          Target minimum
+                        </label>
 
-                  <p>
-                    Notes:{' '}
-                    {crop.notes || 'None'}
-                  </p>
+                        <input
+                          id={`edit-target-min-${crop.id}`}
+                          name="target_min"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          value={editForm.target_min}
+                          onChange={handleEditChange}
+                          required
+                        />
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      startEditing(crop)
-                    }
-                  >
-                    Edit
-                  </button>
+                      <div>
+                        <label
+                          htmlFor={`edit-target-max-${crop.id}`}
+                        >
+                          Target maximum
+                        </label>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleDelete(crop)
-                    }
-                    disabled={
-                      deletingId === crop.id
-                    }
-                  >
-                    {deletingId === crop.id
-                      ? 'Deleting...'
-                      : 'Delete'}
-                  </button>
-                </>
-              )}
-            </section>
-          ))}
+                        <input
+                          id={`edit-target-max-${crop.id}`}
+                          name="target_max"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          value={editForm.target_max}
+                          onChange={handleEditChange}
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`edit-normal-water-${crop.id}`}
+                        >
+                          Normal water
+                        </label>
+
+                        <input
+                          id={`edit-normal-water-${crop.id}`}
+                          name="normal_water"
+                          type="number"
+                          min="0"
+                          max="10000"
+                          step="any"
+                          value={editForm.normal_water}
+                          onChange={handleEditChange}
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor={`edit-notes-${crop.id}`}
+                        >
+                          Notes
+                        </label>
+
+                        <textarea
+                          id={`edit-notes-${crop.id}`}
+                          name="notes"
+                          value={editForm.notes}
+                          onChange={handleEditChange}
+                          maxLength={500}
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={saving}
+                      >
+                        {saving
+                          ? 'Saving...'
+                          : 'Save Changes'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={cancelEditing}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  </>
+                ) : (
+                  <>
+                    <div className="card-heading">
+                      <div>
+                        <h3>{crop.crop_name}</h3>
+                        <p>{crop.location}</p>
+                      </div>
+
+                      <strong className="condition">
+                        {analysis.condition}
+                      </strong>
+                    </div>
+
+                    <div className="card-section">
+                      <h4>Crop Configuration</h4>
+
+                      <p>
+                        <strong>
+                          Target moisture:
+                        </strong>{' '}
+                        {crop.target_min}–
+                        {crop.target_max}%
+                      </p>
+
+                      <p>
+                        <strong>
+                          Normal water:
+                        </strong>{' '}
+                        {crop.normal_water} L
+                      </p>
+
+                      <p>
+                        <strong>Notes:</strong>{' '}
+                        {crop.notes || 'None'}
+                      </p>
+                    </div>
+
+                    <div className="card-section">
+                      <h4>
+                        Latest Sensor Reading
+                      </h4>
+
+                      {reading ? (
+                        <>
+                          <p>
+                            <strong>
+                              Timestamp:
+                            </strong>{' '}
+                            {reading.timestamp}
+                          </p>
+
+                          <p>
+                            <strong>
+                              Soil moisture:
+                            </strong>{' '}
+                            {reading.soil_moisture}%
+                          </p>
+
+                          <p>
+                            <strong>
+                              Temperature:
+                            </strong>{' '}
+                            {reading.temperature}°C
+                          </p>
+
+                          <p>
+                            <strong>
+                              Rainfall:
+                            </strong>{' '}
+                            {reading.rainfall} mm
+                          </p>
+
+                          <p>
+                            <strong>
+                              Sensor status:
+                            </strong>{' '}
+                            {reading.sensor_status}
+                          </p>
+                        </>
+                      ) : (
+                        <p>Sensor data: N/A</p>
+                      )}
+                    </div>
+
+                    <div className="card-section">
+                      <h4>Analysis</h4>
+
+                      <p>
+                        <strong>
+                          Condition:
+                        </strong>{' '}
+                        {analysis.condition}
+                      </p>
+
+                      <p>
+                        <strong>
+                          Recommended water:
+                        </strong>{' '}
+                        {analysis.recommendedWater ===
+                        'N/A'
+                          ? 'N/A'
+                          : `${analysis.recommendedWater} L`}
+                      </p>
+
+                      <p>
+                        <strong>
+                          Alerts:
+                        </strong>{' '}
+                        {analysis.alerts.length > 0
+                          ? analysis.alerts.join(', ')
+                          : 'None'}
+                      </p>
+
+                      {analysis.invalidFields.length >
+                        0 && (
+                        <p>
+                          <strong>
+                            Invalid fields:
+                          </strong>{' '}
+                          {analysis.invalidFields.join(
+                            ', '
+                          )}
+                        </p>
+                      )}
+
+                      <p>
+                        <strong>Action:</strong>{' '}
+                        {analysis.action}
+                      </p>
+                    </div>
+
+                    <div className="card-actions">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          startEditing(crop)
+                        }
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDelete(crop)
+                        }
+                        disabled={
+                          deletingId === crop.id
+                        }
+                      >
+                        {deletingId === crop.id
+                          ? 'Deleting...'
+                          : 'Delete'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </section>
+            )
+          )}
         </>
       )}
     </main>
@@ -768,3 +891,5 @@ function App() {
 }
 
 export default App;
+
+
