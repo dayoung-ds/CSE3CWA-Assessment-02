@@ -58,41 +58,47 @@ function App() {
   const [deletingId, setDeletingId] =
     useState(null);
 
-  useEffect(() => {
-    async function loadInitialData() {
-      const cropsPromise = getCrops()
-        .then((data) => {
-          setCrops(data);
-          setCropError('');
-        })
-        .catch((error) => {
-          setCropError(error.message);
-        })
-        .finally(() => {
-          setCropsLoading(false);
-        });
+  const [refreshingSensor, setRefreshingSensor] =
+    useState(false);
 
-      const readingsPromise = getReadings()
-        .then((data) => {
-          setReadings(data);
-          setSensorHasSucceeded(true);
-          setSensorError('');
-          setLastRefresh(new Date());
-        })
-        .catch((error) => {
-          setSensorError(error.message);
-        })
-        .finally(() => {
-          setSensorLoading(false);
-        });
+  const [historyCropId, setHistoryCropId] =
+    useState(null);
 
-      await Promise.allSettled([
-        cropsPromise,
-        readingsPromise
-      ]);
+  async function loadCrops() {
+    setCropsLoading(true);
+    setCropError('');
+
+    try {
+      const data = await getCrops();
+      setCrops(data);
+    } catch (error) {
+      setCropError(error.message);
+    } finally {
+      setCropsLoading(false);
     }
+  }
 
-    loadInitialData();
+  async function loadInitialSensorData() {
+    setSensorLoading(true);
+    setSensorError('');
+
+    try {
+      const data = await getReadings();
+
+      setReadings(data);
+      setSensorHasSucceeded(true);
+      setSensorError('');
+      setLastRefresh(new Date());
+    } catch (error) {
+      setSensorError(error.message);
+    } finally {
+      setSensorLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadCrops();
+    loadInitialSensorData();
   }, []);
 
   const results = useMemo(() => {
@@ -136,6 +142,38 @@ function App() {
       results.map((result) => result.analysis)
     );
   }, [crops, results, sensorHasSucceeded]);
+
+  const historyCrop = useMemo(
+    () =>
+      crops.find(
+        (crop) => crop.id === historyCropId
+      ) ?? null,
+    [crops, historyCropId]
+  );
+
+  const historyReadings = useMemo(() => {
+    if (
+      !historyCrop ||
+      !sensorHasSucceeded
+    ) {
+      return [];
+    }
+
+    return readings
+      .filter(
+        (reading) =>
+          reading.crop_name ===
+          historyCrop.crop_name
+      )
+      .slice()
+      .sort((a, b) =>
+        b.timestamp.localeCompare(a.timestamp)
+      );
+  }, [
+    historyCrop,
+    readings,
+    sensorHasSucceeded
+  ]);
 
   function handleCreateChange(event) {
     const { name, value } = event.target;
@@ -356,6 +394,10 @@ function App() {
         setEditForm(EMPTY_FORM);
       }
 
+      if (historyCropId === crop.id) {
+        setHistoryCropId(null);
+      }
+
       setSuccessMessage(
         `${crop.crop_name} Crop Card deleted successfully.`
       );
@@ -366,18 +408,63 @@ function App() {
     }
   }
 
+  async function handleRefreshSensorData() {
+    setSensorError('');
+    setSuccessMessage('');
+    setRefreshingSensor(true);
+
+    try {
+      const data = await getReadings();
+
+      setReadings(data);
+      setSensorHasSucceeded(true);
+      setSensorError('');
+      setLastRefresh(new Date());
+
+      setSuccessMessage(
+        'Sensor data refreshed successfully.'
+      );
+    } catch (error) {
+      setSensorError(
+        `Sensor refresh failed: ${error.message}`
+      );
+    } finally {
+      setRefreshingSensor(false);
+    }
+  }
+
+  function toggleHistory(cropId) {
+    setHistoryCropId((current) =>
+      current === cropId ? null : cropId
+    );
+  }
+
   return (
     <main>
       <h1>SmartFarm Crop IoT Dashboard</h1>
 
       {(cropsLoading || sensorLoading) && (
-        <p>Loading SmartFarm data...</p>
+        <p className="feedback">
+          Loading SmartFarm data...
+        </p>
       )}
 
       {cropError && (
-        <p>
-          Application error: {cropError}
-        </p>
+        <section className="error-panel">
+          <p>
+            Application error: {cropError}
+          </p>
+
+          <button
+            type="button"
+            onClick={loadCrops}
+            disabled={cropsLoading}
+          >
+            {cropsLoading
+              ? 'Retrying...'
+              : 'Retry Crop Data'}
+          </button>
+        </section>
       )}
 
       {!cropError && (
@@ -403,34 +490,72 @@ function App() {
             </div>
           </section>
 
+          <section className="toolbar">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCreateForm(
+                  (current) => !current
+                );
+                setFormError('');
+                setSuccessMessage('');
+              }}
+              disabled={
+                !sensorHasSucceeded ||
+                availableCropNames.length === 0
+              }
+            >
+              Add Crop Card
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRefreshSensorData}
+              disabled={refreshingSensor}
+            >
+              {refreshingSensor
+                ? 'Refreshing...'
+                : 'Refresh Sensor Data'}
+            </button>
+          </section>
+
+          {!sensorHasSucceeded &&
+            !sensorLoading && (
+              <section className="warning-panel">
+                <p>
+                  Sensor feed is unavailable.
+                  Crop Cards remain available,
+                  but sensor-related values
+                  cannot currently be calculated.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleRefreshSensorData}
+                  disabled={refreshingSensor}
+                >
+                  Retry Sensor Data
+                </button>
+              </section>
+            )}
+
           {sensorError && (
-            <p>
-              Sensor error: {sensorError}
+            <p className="error-message">
+              {sensorError}
             </p>
           )}
 
           {successMessage && (
-            <p>{successMessage}</p>
+            <p className="success-message">
+              {successMessage}
+            </p>
           )}
 
           {formError && (
-            <p>{formError}</p>
+            <p className="error-message">
+              {formError}
+            </p>
           )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowCreateForm((current) => !current);
-              setFormError('');
-              setSuccessMessage('');
-            }}
-            disabled={
-              !sensorHasSucceeded ||
-              availableCropNames.length === 0
-            }
-          >
-            Add Crop Card
-          </button>
 
           {showCreateForm && (
             <section>
@@ -576,7 +701,20 @@ function App() {
           <h2>Crop Cards</h2>
 
           {crops.length === 0 && (
-            <p>No Crop Cards have been added.</p>
+            <section className="empty-state">
+              <p>
+                No Crop Cards have been added.
+              </p>
+
+              {sensorHasSucceeded &&
+                availableCropNames.length >
+                  0 && (
+                  <p>
+                    Use Add Crop Card to
+                    create a Crop Card.
+                  </p>
+                )}
+            </section>
           )}
 
           {results.map(
@@ -587,7 +725,9 @@ function App() {
               >
                 {editingCropId === crop.id ? (
                   <>
-                    <h3>Edit {crop.crop_name}</h3>
+                    <h3>
+                      Edit {crop.crop_name}
+                    </h3>
 
                     <form
                       onSubmit={(event) =>
@@ -608,7 +748,9 @@ function App() {
                           id={`edit-crop-name-${crop.id}`}
                           name="crop_name"
                           type="text"
-                          value={editForm.crop_name}
+                          value={
+                            editForm.crop_name
+                          }
                           readOnly
                         />
                       </div>
@@ -624,8 +766,12 @@ function App() {
                           id={`edit-location-${crop.id}`}
                           name="location"
                           type="text"
-                          value={editForm.location}
-                          onChange={handleEditChange}
+                          value={
+                            editForm.location
+                          }
+                          onChange={
+                            handleEditChange
+                          }
                           maxLength={100}
                           required
                         />
@@ -645,8 +791,12 @@ function App() {
                           min="0"
                           max="100"
                           step="any"
-                          value={editForm.target_min}
-                          onChange={handleEditChange}
+                          value={
+                            editForm.target_min
+                          }
+                          onChange={
+                            handleEditChange
+                          }
                           required
                         />
                       </div>
@@ -665,8 +815,12 @@ function App() {
                           min="0"
                           max="100"
                           step="any"
-                          value={editForm.target_max}
-                          onChange={handleEditChange}
+                          value={
+                            editForm.target_max
+                          }
+                          onChange={
+                            handleEditChange
+                          }
                           required
                         />
                       </div>
@@ -685,8 +839,12 @@ function App() {
                           min="0"
                           max="10000"
                           step="any"
-                          value={editForm.normal_water}
-                          onChange={handleEditChange}
+                          value={
+                            editForm.normal_water
+                          }
+                          onChange={
+                            handleEditChange
+                          }
                           required
                         />
                       </div>
@@ -702,7 +860,9 @@ function App() {
                           id={`edit-notes-${crop.id}`}
                           name="notes"
                           value={editForm.notes}
-                          onChange={handleEditChange}
+                          onChange={
+                            handleEditChange
+                          }
                           maxLength={500}
                         />
                       </div>
@@ -738,7 +898,9 @@ function App() {
                     </div>
 
                     <div className="card-section">
-                      <h4>Crop Configuration</h4>
+                      <h4>
+                        Crop Configuration
+                      </h4>
 
                       <p>
                         <strong>
@@ -756,7 +918,9 @@ function App() {
                       </p>
 
                       <p>
-                        <strong>Notes:</strong>{' '}
+                        <strong>
+                          Notes:
+                        </strong>{' '}
                         {crop.notes || 'None'}
                       </p>
                     </div>
@@ -779,14 +943,20 @@ function App() {
                             <strong>
                               Soil moisture:
                             </strong>{' '}
-                            {reading.soil_moisture}%
+                            {
+                              reading.soil_moisture
+                            }
+                            %
                           </p>
 
                           <p>
                             <strong>
                               Temperature:
                             </strong>{' '}
-                            {reading.temperature}°C
+                            {
+                              reading.temperature
+                            }
+                            °C
                           </p>
 
                           <p>
@@ -800,11 +970,29 @@ function App() {
                             <strong>
                               Sensor status:
                             </strong>{' '}
-                            {reading.sensor_status}
+                            {
+                              reading.sensor_status
+                            }
                           </p>
                         </>
                       ) : (
-                        <p>Sensor data: N/A</p>
+                        <>
+                          <p>
+                            Timestamp: N/A
+                          </p>
+                          <p>
+                            Soil moisture: N/A
+                          </p>
+                          <p>
+                            Temperature: N/A
+                          </p>
+                          <p>
+                            Rainfall: N/A
+                          </p>
+                          <p>
+                            Sensor status: N/A
+                          </p>
+                        </>
                       )}
                     </div>
 
@@ -832,13 +1020,16 @@ function App() {
                         <strong>
                           Alerts:
                         </strong>{' '}
-                        {analysis.alerts.length > 0
-                          ? analysis.alerts.join(', ')
+                        {analysis.alerts.length >
+                        0
+                          ? analysis.alerts.join(
+                              ', '
+                            )
                           : 'None'}
                       </p>
 
-                      {analysis.invalidFields.length >
-                        0 && (
+                      {analysis.invalidFields
+                        .length > 0 && (
                         <p>
                           <strong>
                             Invalid fields:
@@ -850,7 +1041,9 @@ function App() {
                       )}
 
                       <p>
-                        <strong>Action:</strong>{' '}
+                        <strong>
+                          Action:
+                        </strong>{' '}
                         {analysis.action}
                       </p>
                     </div>
@@ -878,7 +1071,152 @@ function App() {
                           ? 'Deleting...'
                           : 'Delete'}
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          toggleHistory(crop.id)
+                        }
+                        disabled={
+                          !sensorHasSucceeded
+                        }
+                      >
+                        {historyCropId === crop.id
+                          ? 'Hide Sensor History'
+                          : 'View Sensor History'}
+                      </button>
                     </div>
+
+                    {historyCropId ===
+                      crop.id && (
+                      <section className="history">
+                        <h4>
+                          Sensor History
+                        </h4>
+
+                        {historyReadings.map(
+                          (historyReading) => {
+                            const historyAnalysis =
+                              analyseCrop(
+                                crop,
+                                historyReading
+                              );
+
+                            return (
+                              <article
+                                key={
+                                  historyReading.timestamp
+                                }
+                                className="history-item"
+                              >
+                                <p>
+                                  <strong>
+                                    Timestamp:
+                                  </strong>{' '}
+                                  {
+                                    historyReading.timestamp
+                                  }
+                                </p>
+
+                                <p>
+                                  <strong>
+                                    Soil moisture:
+                                  </strong>{' '}
+                                  {
+                                    historyReading.soil_moisture
+                                  }
+                                  %
+                                </p>
+
+                                <p>
+                                  <strong>
+                                    Temperature:
+                                  </strong>{' '}
+                                  {
+                                    historyReading.temperature
+                                  }
+                                  °C
+                                </p>
+
+                                <p>
+                                  <strong>
+                                    Rainfall:
+                                  </strong>{' '}
+                                  {
+                                    historyReading.rainfall
+                                  }{' '}
+                                  mm
+                                </p>
+
+                                <p>
+                                  <strong>
+                                    Sensor status:
+                                  </strong>{' '}
+                                  {
+                                    historyReading.sensor_status
+                                  }
+                                </p>
+
+                                <p>
+                                  <strong>
+                                    Condition:
+                                  </strong>{' '}
+                                  {
+                                    historyAnalysis.condition
+                                  }
+                                </p>
+
+                                <p>
+                                  <strong>
+                                    Recommended water:
+                                  </strong>{' '}
+                                  {historyAnalysis.recommendedWater ===
+                                  'N/A'
+                                    ? 'N/A'
+                                    : `${historyAnalysis.recommendedWater} L`}
+                                </p>
+
+                                <p>
+                                  <strong>
+                                    Alerts:
+                                  </strong>{' '}
+                                  {historyAnalysis
+                                    .alerts
+                                    .length > 0
+                                    ? historyAnalysis.alerts.join(
+                                        ', '
+                                      )
+                                    : 'None'}
+                                </p>
+
+                                {historyAnalysis
+                                  .invalidFields
+                                  .length >
+                                  0 && (
+                                  <p>
+                                    <strong>
+                                      Invalid fields:
+                                    </strong>{' '}
+                                    {historyAnalysis.invalidFields.join(
+                                      ', '
+                                    )}
+                                  </p>
+                                )}
+
+                                <p>
+                                  <strong>
+                                    Action:
+                                  </strong>{' '}
+                                  {
+                                    historyAnalysis.action
+                                  }
+                                </p>
+                              </article>
+                            );
+                          }
+                        )}
+                      </section>
+                    )}
                   </>
                 )}
               </section>
@@ -891,5 +1229,4 @@ function App() {
 }
 
 export default App;
-
 

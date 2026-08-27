@@ -50,6 +50,13 @@ h1 {
   font-size: 1.15rem;
 }
 
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
 .crop-card {
   background: white;
   border: 1px solid #d9e1db;
@@ -95,8 +102,58 @@ h1 {
 
 .card-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 18px;
+}
+
+.feedback,
+.error-message,
+.success-message {
+  padding: 10px 12px;
+  border-radius: 6px;
+}
+
+.error-message {
+  background: #fff1f1;
+  border: 1px solid #d9a5a5;
+}
+
+.success-message {
+  background: #eef8ef;
+  border: 1px solid #a9c7ad;
+}
+
+.error-panel,
+.warning-panel,
+.empty-state {
+  background: white;
+  border: 1px solid #d9e1db;
+  border-radius: 8px;
+  padding: 18px;
+  margin: 16px 0;
+}
+
+.warning-panel {
+  background: #fffbed;
+}
+
+.history {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #d9e1db;
+}
+
+.history-item {
+  background: #f8faf8;
+  border: 1px solid #d9e1db;
+  border-radius: 6px;
+  padding: 14px;
+  margin: 12px 0;
+}
+
+.history-item p {
+  margin: 5px 0;
 }
 
 form {
@@ -152,5 +209,4 @@ button:disabled {
     flex-direction: column;
   }
 }
-
 
